@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>幸福平衡日記 - 領導與幸福課程 App</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: #f6f4ef; color: #2d2a26; padding: 16px; }
+    .container { max-width: 460px; margin: 0 auto; background: #fff; border-radius: 18px; padding: 22px; box-shadow: 0 8px 24px rgba(0,0,0,0.06); }
+    h1 { font-size: 20px; margin: 0 0 6px; color: #1f2937; }
+    .subtitle { font-size: 13px; color: #6b7280; margin-bottom: 18px; }
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 18px; }
+    .tab-btn { padding: 9px 4px; border-radius: 10px; border: 1px solid #e5e7eb; background: #f9fafb; color: #4b5563; font-size: 13px; cursor: pointer; }
+    .tab-btn.active { background: #2f5d50; color: #fff; border-color: #2f5d50; font-weight: 600; }
+    .question-box { background: #f3f7f5; border-left: 4px solid #2f5d50; padding: 12px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 15px; line-height: 1.5; }
+    textarea { width: 100%; min-height: 90px; padding: 12px; border: 1px solid #d1d5db; border-radius: 12px; font-size: 14px; resize: vertical; outline: none; }
+    textarea:focus { border-color: #2f5d50; }
+    .save-btn { width: 100%; margin-top: 10px; padding: 12px; background: #2f5d50; color: #fff; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    .save-btn:active { opacity: 0.9; }
+    .saved-msg { font-size: 13px; color: #059669; margin-top: 8px; min-height: 18px; text-align: center; }
+    .history { margin-top: 22px; padding-top: 16px; border-top: 1px solid #e5e7eb; }
+    .history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .history h2 { font-size: 15px; margin: 0; color: #374151; }
+    .record-item { background: #fafaf8; border: 1px solid #eceae4; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.5; }
+    .record-meta { font-weight: 600; color: #2f5d50; margin-bottom: 2px; }
+    .export-btn { padding: 6px 10px; font-size: 12px; background: #f3f4f6; border: 1px solid #d1d5db; border-radius: 8px; cursor: pointer; color: #374151; }
+    .quote-note { margin-top: 16px; padding: 10px 12px; background: #fdfaf3; border-radius: 10px; font-size: 12px; color: #6b5e4a; text-align: center; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>幸福平衡日記</h1>
+    <div class="subtitle">哈佛「領導與幸福」每天四個時刻的小練習</div>
+    <div class="tabs">
+      <button class="tab-btn active" data-slot="起床">起床</button>
+      <button class="tab-btn" data-slot="中午">中午</button>
+      <button class="tab-btn" data-slot="下課">下課</button>
+      <button class="tab-btn" data-slot="睡前">睡前</button>
+    </div>
+    <div class="question-box" id="questionBox"></div>
+    <textarea id="answerInput" placeholder="寫下一句話就好，不用長篇大論..."></textarea>
+    <button class="save-btn" id="saveBtn">存下今天這一刻</button>
+    <div class="saved-msg" id="savedMsg"></div>
+    <div class="history">
+      <div class="history-header">
+        <h2>我的紀錄（存在這支手機裡）</h2>
+        <button class="export-btn" id="copyBtn">複製全部紀錄</button>
+      </div>
+      <div id="historyList"></div>
+    </div>
+    <div class="quote-note">
+      滿足 = 你擁有的 ÷ 你想要的<br/>
+      「幸福不是一直拿到更多，而是先看見你手上已經有多少。」
+    </div>
+  </div>
+  <script>
+    const questions = {
+      "起床": "今天你最想把力氣花在「哪一件對你真正重要的事」？",
+      "中午": "剛剛吃飯或休息時，你有沒有好好放下手機，跟自己或身邊的人聊一下？",
+      "下課": "今天的課程或任務裡，有沒有一個讓你覺得「還不錯」的小進步？",
+      "睡前": "用一句話寫下今天讓你感到滿足的一件小事（就算只是喝到好喝的飲料）。"
+    };
+    const STORAGE_KEY = "happiness_daily_logs";
+    let currentSlot = "起床";
+    const tabBtns = document.querySelectorAll(".tab-btn");
+    const questionBox = document.getElementById("questionBox");
+    const answerInput = document.getElementById("answerInput");
+    const saveBtn = document.getElementById("saveBtn");
+    const savedMsg = document.getElementById("savedMsg");
+    const historyList = document.getElementById("historyList");
+    const copyBtn = document.getElementById("copyBtn");
+
+    function getToday() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, "0");
+      const d = String(now.getDate()).padStart(2, "0");
+      return y + "-" + m + "-" + d;
+    }
+
+    function loadLogs() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); }
+      catch { return []; }
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function renderHistory() {
+      const logs = loadLogs().slice().reverse();
+      if (logs.length === 0) {
+        historyList.innerHTML = "<div class='subtitle'>還沒有紀錄，寫下你的第一句吧！</div>";
+        return;
+      }
+      historyList.innerHTML = logs.map(item =>
+        "<div class='record-item'><div class='record-meta'>" + escapeHtml(item.date) + " · " + escapeHtml(item.slot) + "</div><div>" + escapeHtml(item.text) + "</div></div>"
+      ).join("");
+    }
+
+    function updateView() {
+      questionBox.textContent = questions[currentSlot];
+      const logs = loadLogs();
+      const found = logs.find(x => x.date === getToday() && x.slot === currentSlot);
+      answerInput.value = found ? found.text : "";
+      savedMsg.textContent = "";
+    }
+
+    tabBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        tabBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentSlot = btn.dataset.slot;
+        updateView();
+      });
+    });
+
+    saveBtn.addEventListener("click", () => {
+      const text = answerInput.value.trim();
+      if (!text) {
+        savedMsg.textContent = "先寫一句話再存喔！";
+        return;
+      }
+      const logs = loadLogs();
+      const today = getToday();
+      const idx = logs.findIndex(x => x.date === today && x.slot === currentSlot);
+      if (idx >= 0) logs[idx].text = text;
+      else logs.push({ date: today, slot: currentSlot, text: text });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+      savedMsg.textContent = "已存好！重新整理也不會不見。";
+      renderHistory();
+    });
+
+    copyBtn.addEventListener("click", () => {
+      const logs = loadLogs();
+      const txt = logs.map(i => "[" + i.date + " " + i.slot + "] " + i.text).join("\n");
+      navigator.clipboard.writeText(txt || "尚無紀錄").then(() => {
+        savedMsg.textContent = "已複製全部紀錄！";
+      }).catch(() => {
+        savedMsg.textContent = "複製失敗，請手動選取紀錄。";
+      });
+    });
+
+    updateView();
+    renderHistory();
+  </script>
+</body>
+</html>
